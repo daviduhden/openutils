@@ -55,7 +55,8 @@ style, pair it with `openutils-c23-standards`.
   rules, then cleans and rebuilds. It is not `make test`, and it does
   not use `-Werror`.
 - The manual OpenUtils Tests workflow uses Clang and GCC on Linux and the base Clang
-  on OpenBSD. GCC 15 is the first GCC whose `-std=c23` advertises the
+  on OpenBSD. Its Linux job uses an Ubuntu 26.04 container on the
+  `ubuntu-latest` host. GCC 15 is the first GCC whose `-std=c23` advertises the
   finalized C23 language revision required by `bsdcompat.h`. Use the
   workflow's optional `profile` input for comparable workload samples.
   The ee PTY sample includes harness wait time. Dispatch Agent Knowledge
