@@ -61,6 +61,14 @@ style, pair it with `openutils-c23-standards`.
   workflow's optional `profile` input for comparable workload samples.
   The ee PTY sample includes harness wait time. Dispatch Agent Knowledge
   Validation separately for the contract tests and committed-range check.
+- All workflows are manual-only (`workflow_dispatch`); never add an automatic
+  trigger. They use top-level `permissions: {}` with job-level `contents: read`,
+  resolve concurrency per Git ref, set `timeout-minutes`, and keep
+  `persist-credentials: false` on checkout. Dependency review is a separate
+  manual workflow with `base-ref`/`head-ref` inputs and license checks disabled.
+  See `github-security-configuration` before changing workflow security settings;
+  CodeQL default setup is enabled remotely, so do not add an advanced CodeQL
+  workflow.
 - Declare local header prerequisites in both ee build rules. Pass the
   runtime `DICTDIR` to the compiler without the staging root in `DESTDIR`.
 - `make test` runs compat, tree, truncate and ee. It does not cover

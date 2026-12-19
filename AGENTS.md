@@ -123,23 +123,25 @@ Preserve license notices and comments interpreted by tools.
 
 ## GitHub Actions pin maintenance
 
-The manual workflows are `.github/workflows/agent-knowledge-validation.yml`
-and `.github/workflows/openutils-tests.yml`.
-Third-party actions stay pinned to immutable full-length commit SHAs, never
-floating tags. The trailing comment preserves the reviewed release for human
-comparison:
+The manual workflows are `.github/workflows/agent-knowledge-validation.yml`,
+`.github/workflows/openutils-tests.yml`, and
+`.github/workflows/dependency-review.yml`. All workflows are
+`workflow_dispatch` only; never add an automatic trigger. Third-party actions
+stay pinned to immutable full-length commit SHAs, never floating tags. The
+trailing comment preserves the reviewed release for human comparison:
 
 | Action | Release | Commit SHA |
 | --- | --- | --- |
 | `actions/checkout` | `v7.0.1` | `3d3c42e5aac5ba805825da76410c181273ba90b1` |
+| `actions/dependency-review-action` | `v5.0.1` | `bbc44d14a204704ccc493733616cd1e93a0321ec` |
 | `actions/upload-artifact` | `v7.0.2` | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` |
 | `actions/cache` | `v6.1.0` | `55cc8345863c7cc4c66a329aec7e433d2d1c52a9` |
 | `vmactions/openbsd-vm` | `v1.4.9` | `f1ca8bc8ecc5b6ef7218e5b914836e067e1546d3` |
 
-The checkout, upload and cache pins were verified on 2026-11-07.
-The OpenBSD VM action was verified separately against its upstream release.
-`upload-artifact` and `cache` are not used yet; keep the map for the next
-workflow that needs them.
+The checkout, dependency-review, upload, and cache pins were verified on
+2026-12-19. The OpenBSD VM action was verified separately against its upstream
+release. `upload-artifact` and `cache` are not used yet; keep the map for the
+next workflow that needs them.
 
 - Write each pin as `owner/action@<40-hex-sha> # vX.Y.Z`; never use `@v4`,
   `@main`, a branch, or a short SHA.
@@ -147,9 +149,47 @@ workflow that needs them.
   Change the SHA and the trailing version comment together.
 - Do not change triggers, permissions, job names, concurrency, or step
   behavior while updating a pin, and never add an automatic trigger.
-- Run `actionlint .github/workflows/*.yml`, `yamllint` when a tracked
-  configuration exists, and review `git diff` for the workflow. These are
-  static checks; they do not execute the workflow.
+- Run `actionlint .github/workflows/*.yml`, `yamllint` on tracked YAML when
+  available, and review `git diff` for the workflow. These are static checks;
+  they do not execute the workflow.
+
+## GitHub security configuration
+
+- `.github/SECURITY.md` is the public security policy. GitHub Private
+  Vulnerability Reporting is enabled for `daviduhden/openutils`; send reporters
+  to `https://github.com/daviduhden/openutils/security/advisories/new` and keep
+  vulnerability details out of public issues, pull requests, comments, CI logs,
+  and docs. `.github/ISSUE_TEMPLATE/config.yml` links to the private form while
+  leaving blank issues available for ordinary reports.
+- `.github/dependabot.yml` monitors only `github-actions` at `/`. Do not add
+  package ecosystems without real manifests or lock files; the C utilities use
+  system packages, not a package manager. Dependabot alerts and security updates
+  are separate repository settings and do not depend on `dependabot.yml`.
+- All workflows use top-level `permissions: {}` and job-level `contents: read`
+  unless a job has a documented need for more. Keep `persist-credentials:
+  false` on checkout, pin actions to full SHAs with version comments, set
+  `timeout-minutes`, and avoid script interpolation of untrusted inputs.
+- CodeQL default setup is enabled remotely for `actions` and `c-cpp`. Do not add
+  `.github/workflows/codeql.yml` or `.github/codeql/codeql-config.yml` while
+  default setup is enabled; choose advanced setup only after disabling default
+  setup. CodeQL default setup uses its own schedule and query suite settings in
+  GitHub, not a versioned configuration file.
+- Secret scanning and push protection are enabled remotely. Non-provider
+  patterns are disabled; validity checks are unavailable for this user-owned
+  public repository. No real secrets, tokens, or credentials belong in the tree,
+  tests, fixtures, or workflow files; use GitHub Actions secrets and environment
+  protection when a future workflow needs one.
+- Dependency review is a manual workflow with `base-ref` and `head-ref` inputs;
+  do not convert it to `pull_request` without an explicit change to the
+  manual-only workflow policy. License checks stay disabled because the project
+  has no license policy.
+- Remote settings, rulesets, advisories, and CVE requests require explicit
+  authorization. Exact pending administrative steps and verification commands
+  are documented in `docs/github-security.md`.
+- There are no release artifacts, packages, or tags yet. Artifact attestations,
+  build provenance, checksum publication, and generated SBOM publication are
+  not applicable until a release process exists; the GitHub dependency graph's
+  SBOM export is available and limited to detected dependencies.
 
 ## Audit regression coverage
 
@@ -180,6 +220,9 @@ runs noninteractive sanitizer coverage and takes repeated workload samples.
 - Root `README.md`: behavior, locale policy, pledge profiles, known
   differences, build/install overview.
 - `compat/README.md`: shim matrix and `<stdckdint.h>` tests.
+- `.github/SECURITY.md`, `.github/dependabot.yml`, and
+  `docs/github-security.md`: vulnerability reporting, local security files,
+  verified remote settings, and pending administrative actions.
 - Each utility's `README.md` and `.1` page: exact options and caveats.
 - `LICENSES/<component>`: the licence that applies to that directory.
 - `git log --oneline -- <path>`: recent intent, especially the C23
@@ -199,6 +242,9 @@ Load the skill that matches the work:
   macros, `<stdckdint.h>`, Makefile variables and install layout.
 - `utility-regression-and-manpages` — adding regression tests, running
   focused suites, and maintaining mdoc/man(7) pages.
+- `github-security-configuration` — auditing or editing `SECURITY.md`, issue
+  templates, Dependabot, dependency review, CodeQL/secret-scanning settings,
+  and GitHub Actions hardening.
 
 Skill files live under `.agents/skills/<name>/SKILL.md`.
 

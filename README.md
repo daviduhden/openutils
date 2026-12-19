@@ -152,6 +152,14 @@ KOI8-R, Big-5, ...) are not supported.  User data (file names,
 edited text, ...) may contain arbitrary valid Unicode encoded as
 UTF-8; only the interface language is restricted to English.
 
+## Security
+
+Report vulnerabilities privately through GitHub Private Vulnerability
+Reporting. See [the security policy](.github/SECURITY.md) for supported
+versions, scope, coordinated disclosure, and advisory procedures. Do not
+open public issues for security reports. Maintainer configuration details
+are in [docs/github-security.md](docs/github-security.md).
+
 ## Building
 
 ```
