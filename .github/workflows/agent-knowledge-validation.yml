@@ -9,17 +9,19 @@ on:
         default: origin/main
         type: string
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
-  group: agent-knowledge-validation-${{ github.run_id }}
+  group: agent-knowledge-validation-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   validate-agent-knowledge:
     name: Agent Knowledge Validation
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 10
     steps:
       - name: Check out repository history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

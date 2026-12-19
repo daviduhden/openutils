@@ -8,17 +8,18 @@ on:
         default: false
         type: boolean
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
-  group: openutils-tests-${{ github.run_id }}
+  group: openutils-tests-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
 
   linux:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     # The container supplies the C23 toolchains and libc independently of
     # the host runner image. The matrix applies both compilers to both checks.
     container: ubuntu:26.04
@@ -106,6 +107,8 @@ jobs:
     # The guest exercises native libc and pledge. The Linux job exercises
     # the build with compatibility shims where its libc needs them.
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
