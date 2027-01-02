@@ -288,6 +288,19 @@ if [ "$(id -u)" -ne 0 ]; then
 	*"error opening dir"*) ok "nested unreadable dir reported" ;;
 	*) notok "nested unreadable dir reported" ;;
 	esac
+
+	# Read permission permits listing names, but stat needs search access.
+	mkdir nosearch || exit 1
+	touch "nosearch/$(printf 'x\001y')" || exit 1
+	chmod 400 nosearch || exit 1
+	output=$("$TREE" -N nosearch 2>&1 >/dev/null)
+	status=$?
+	chmod 700 nosearch || exit 1
+	assert_eq "entry metadata error exits 2" 2 "$status"
+	case $output in
+	*'nosearch/x\001y:'*) ok "-N keeps names escaped on stderr" ;;
+	*) notok "-N keeps names escaped on stderr" ;;
+	esac
 fi
 chmod 755 sub/noread
 

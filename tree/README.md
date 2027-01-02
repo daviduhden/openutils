@@ -34,6 +34,9 @@ for ctime), `-J` (JSON), `-P`/`-I` (include/exclude patterns),
 `--filelimit`, `--dirsfirst`, `--sort` and `--noreport`.  `--timefmt`
 implies `-D`.
 
+`-N` selects raw names in text listings. Directory traversal warnings
+on standard error still escape backslashes and non-printable characters.
+
 Not implemented: `-X` (XML), `-H` (HTML), `-R`, `-A`, `-S`, `-v`,
 `--du`, `--charset`, `--matchdirs` and `--fromfile`.  See
 [tree.1](tree.1) for the exact behaviour and the differences from the

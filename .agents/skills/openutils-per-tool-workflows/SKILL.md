@@ -82,8 +82,8 @@ drivers default to absolute paths derived from their own location.
 - `-o` opens with `O_NOFOLLOW | O_NONBLOCK`, checks for a regular file
   with `fstat` and only then truncates it. Output write/close errors set
   exit status 2.
-- `-N` prints raw names in text output. JSON always encodes names
-  through `json_enc()`.
+- `-N` prints raw names in text output. Use `warn_path` with default
+  escaping for traversal warnings. JSON always uses `json_enc()`.
 - Tests: `sh tree/tests/run.sh`. Use `TREE=/absolute/path`.
 
 ## ee

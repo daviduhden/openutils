@@ -524,13 +524,13 @@ fillinfo(const struct stat *st)
  * the reference tree utility's escaping rules.
  */
 static void
-printname(const char *s)
+printname_to(FILE *out, const char *s, int raw, int quote, int replace)
 {
-	if (Nflag) {
-		if (Qflag)
-			fprintf(outfile, "\"%s\"", s);
+	if (raw) {
+		if (quote)
+			fprintf(out, "\"%s\"", s);
 		else
-			fputs(s, outfile);
+			fputs(s, out);
 		return;
 	}
 	if (multibyte) {
@@ -540,65 +540,84 @@ printname(const char *s)
 		const char *p = s;
 
 		memset(&mbs, 0, sizeof(mbs));
-		if (Qflag)
-			putc('"', outfile);
+		if (quote)
+			putc('"', out);
 		while (*p != '\0') {
 			n = mbrtowc(&wc, p, MB_CUR_MAX, &mbs);
 			if (n == (size_t)-1 || n == (size_t)-2) {
 				int c = (unsigned char)*p++;
 
 				if (isprint(c))
-					putc(c, outfile);
-				else if (qflag)
-					putc('?', outfile);
+					putc(c, out);
+				else if (replace)
+					putc('?', out);
 				else
-					fprintf(outfile, "\\%03o", c);
+					fprintf(out, "\\%03o", c);
 				memset(&mbs, 0, sizeof(mbs));
 				continue;
 			}
 			if (n == 0)
 				break;
 			p += n;
-			if (wc == '\\' || (wc == '"' && Qflag)) {
-				putc('\\', outfile);
-				putc((int)wc, outfile);
-			} else if (Qflag && wc >= 7 && wc <= 13) {
-				putc('\\', outfile);
-				putc("abtnvfr"[wc - 7], outfile);
+			if (wc == '\\' || (wc == '"' && quote)) {
+				putc('\\', out);
+				putc((int)wc, out);
+			} else if (quote && wc >= 7 && wc <= 13) {
+				putc('\\', out);
+				putc("abtnvfr"[wc - 7], out);
 			} else if (iswprint((wint_t)wc))
-				fprintf(outfile, "%lc", (wint_t)wc);
-			else if (qflag)
-				putc('?', outfile);
+				fprintf(out, "%lc", (wint_t)wc);
+			else if (replace)
+				putc('?', out);
 			else
-				fprintf(outfile, "\\%03o", (unsigned)wc);
+				fprintf(out, "\\%03o", (unsigned)wc);
 		}
-		if (Qflag)
-			putc('"', outfile);
+		if (quote)
+			putc('"', out);
 		return;
 	}
-	if (Qflag)
-		putc('"', outfile);
+	if (quote)
+		putc('"', out);
 	for (; *s != '\0'; s++) {
 		int c = (unsigned char)*s;
 
-		if ((c >= 7 && c <= 13) || c == '\\' || (c == '"' && Qflag) ||
-		    (c == ' ' && !Qflag)) {
-			putc('\\', outfile);
+		if ((c >= 7 && c <= 13) || c == '\\' || (c == '"' && quote) ||
+		    (c == ' ' && !quote)) {
+			putc('\\', out);
 			if (c > 13)
-				putc(c, outfile);
+				putc(c, out);
 			else
-				putc("abtnvfr"[c - 7], outfile);
+				putc("abtnvfr"[c - 7], out);
 		} else if (isprint(c)) {
-			putc(c, outfile);
+			putc(c, out);
 		} else {
-			if (qflag)
-				putc('?', outfile);
+			if (replace)
+				putc('?', out);
 			else
-				fprintf(outfile, "\\%03o", c);
+				fprintf(out, "\\%03o", c);
 		}
 	}
-	if (Qflag)
-		putc('"', outfile);
+	if (quote)
+		putc('"', out);
+}
+
+static void
+printname(const char *s)
+{
+	printname_to(outfile, s, Nflag, Qflag, qflag);
+}
+
+/* Listing options never select raw names in traversal diagnostics. */
+static void
+warn_path(const char *path, const char *reason)
+{
+	int saved_errno = errno;
+
+	fprintf(stderr, "%s: ", getprogname());
+	printname_to(stderr, path, 0, 0, 0);
+	fprintf(stderr, ": %s\n",
+	    reason != nullptr ? reason : strerror(saved_errno));
+	errno = saved_errno;
 }
 
 /*
@@ -876,7 +895,7 @@ collect(const char *path, struct ent **out, size_t *nout)
 		errno = 0;
 		if ((de = readdir(dirp)) == nullptr) {
 			if (errno != 0) {
-				warn("%s", path);
+				warn_path(path, nullptr);
 				scan_failed = 1;
 			}
 			break;
@@ -899,7 +918,7 @@ collect(const char *path, struct ent **out, size_t *nout)
 
 		if (lstat(join, &e->lst) == -1) {
 			if (errno != ENOENT) {
-				warn("%s", join);
+				warn_path(join, nullptr);
 				scan_failed = 1;
 			}
 			free(join);
@@ -914,7 +933,7 @@ collect(const char *path, struct ent **out, size_t *nout)
 			len = readlink(join, lbuf, sizeof(lbuf));
 			if (len == -1) {
 				if (errno != ENOENT) {
-					warn("%s", join);
+					warn_path(join, nullptr);
 					scan_failed = 1;
 				}
 				free(join);
@@ -926,8 +945,8 @@ collect(const char *path, struct ent **out, size_t *nout)
 			 * or displaying a truncated path would be wrong.
 			 */
 			if ((size_t)len == sizeof(lbuf)) {
-				warnx(
-				    "%s: symbolic link target too long", join);
+				warn_path(join,
+				    "symbolic link target too long");
 				scan_failed = 1;
 				free(join);
 				continue;
@@ -979,7 +998,7 @@ collect(const char *path, struct ent **out, size_t *nout)
 		ents[n - 1] = *e;
 	}
 	if (closedir(dirp) == -1) {
-		warn("%s", path);
+		warn_path(path, nullptr);
 		scan_failed = 1;
 	}
 	if (scan_failed) {
