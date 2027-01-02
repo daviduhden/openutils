@@ -87,7 +87,8 @@ strict build/source-policy check.
    temporary hierarchy. Use core JSON::PP when available to validate
    whole JSON documents.
    For traversal warnings, capture standard error separately and check
-   escaping with `-N`. Permission failures require a non-root account.
+   escaping with `-N`. Check the unprivileged Linux step for this result.
+   A root run skips permission failures.
    Keep inline Perl programs single-quoted so the shell passes Perl
    variables literally. If ShellCheck flags SC2016, explain the quoting
    and suppress the diagnostic on that invocation only.

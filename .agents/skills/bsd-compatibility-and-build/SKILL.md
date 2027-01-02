@@ -57,7 +57,9 @@ style, pair it with `openutils-c23-standards`.
 - The manual OpenUtils Tests workflow uses Clang and GCC on Linux and the base Clang
   on OpenBSD. Its Linux job uses an Ubuntu 26.04 container on the
   `ubuntu-latest` host. GCC 15 is the first GCC whose `-std=c23` advertises the
-  finalized C23 language revision required by `bsdcompat.h`. Use the
+  finalized C23 language revision required by `bsdcompat.h`. The Linux job
+  repeats the tree tests under `setpriv` without root privileges to cover
+  directory access failures. Keep both runs in the matrix. Use the
   workflow's optional `profile` input for comparable workload samples.
   The ee PTY sample includes harness wait time. Dispatch Agent Knowledge
   Validation separately for the contract tests and committed-range check.

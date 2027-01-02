@@ -32,7 +32,7 @@ jobs:
       - name: Install test dependencies
         run: |
           apt-get update
-          apt-get install -y ca-certificates clang gcc git libc6-dev make pkg-config libncurses-dev libio-pty-perl locales time libclang-rt-dev
+          apt-get install -y ca-certificates clang gcc git libc6-dev make pkg-config libncurses-dev libio-pty-perl locales time libclang-rt-dev util-linux
           locale-gen en_US.UTF-8
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -47,6 +47,12 @@ jobs:
           "$TEST_CC" --version
           make check CC="$TEST_CC" CHECK_CC="$TEST_CC"
           make test CC="$TEST_CC"
+      - name: Exercise tree permission errors without root privileges
+        env:
+          LC_ALL: en_US.UTF-8
+        run: |
+          setpriv --reuid=65534 --regid=65534 --clear-groups --no-new-privs \
+            sh -ec 'test "$(id -u)" -ne 0; exec sh tree/tests/run.sh'
       # Seed the staging root with a neighboring dictionary to check ownership
       # boundaries for both install and uninstall.
       - name: Verify staged dictionary installation
