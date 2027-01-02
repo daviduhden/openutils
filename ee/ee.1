@@ -1,4 +1,4 @@
-.TH ee 1 "October 24, 2026" "" ""
+.TH ee 1 "January 2, 2027" "" ""
 .SH NAME
 ee, ree, edit \- easy editor
 .SH SYNOPSIS
@@ -593,6 +593,16 @@ The file \fI\/usr/share/misc/init.ee\fR is read first, then
 recent file read taking precedence.
 When the current directory is the home directory, \fI$HOME/.init.ee\fR is
 read once and the current-directory file is not read again.
+.PP
+Initialization files must be regular files owned by root or the editor
+user, and must not be writable by the group or others.
+The system file must be owned by root.
+The current-directory file cannot be a symbolic link.
+Only the system and home files can set
+.B printcommand
+or request
+.B ECHO
+output.
 .PP
 The following items may be entered in the initialization file:
 .RS 4

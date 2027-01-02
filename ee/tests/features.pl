@@ -76,8 +76,39 @@ sub read_raw {
 sub vi_session {
     my ( $work, $path ) = @_;
     write_raw( "$work/.init.ee", "VI\n" );
+    chmod 0600, "$work/.init.ee" or Carp::croak "chmod: $!";
     return Session->new( [ $EE, '-i', $path ],
         { HOME => $work, TERM => 'xterm' } );
+}
+
+sub test_init_sources {
+    my ( $work, $shared ) = @_;
+    my $home = abs_path($work);
+    my $dir  = tempdir( 'project.XXXXXX', DIR => $home, CLEANUP => 1 );
+    my $path = "$dir/sample.txt";
+    write_raw( $path, "one\ntwo\n" );
+    write_raw( "$home/.init.ee",
+        ( $shared ? "VI\n" : "NOEMACS\n" ) . "ECHO home-message\n" );
+    write_raw( "$dir/.init.ee",
+        ( $shared ? "NOEMACS\n" : "VI\n" ) . "ECHO project-message\n" );
+    chmod 0600, "$home/.init.ee" or Carp::croak "chmod: $!";
+    chmod( oct( $shared ? '0660' : '0600' ), "$dir/.init.ee" )
+      or Carp::croak "chmod: $!";
+
+    my $s = Session->new( [ abs_path($EE), '-i', $path ],
+        { HOME => $home, TERM => 'xterm' }, $dir );
+    $s->pump(1.5);
+    my $screen = $s->buf;
+    $s->write_data("dd:wq\r");
+    my $exited = $s->wait_exit;
+    my $status = $?;
+    $s->close_session;
+    return
+         $exited
+      && $status == 0
+      && index( $screen, 'home-message' ) >= 0
+      && index( $screen, 'project-message' ) < 0
+      && read_raw($path) eq "two\n";
 }
 
 sub test_vi_append_and_wq {
@@ -290,6 +321,9 @@ sub main {
         CLEANUP => 1
     );
 
+    check( 'local preferences keep home output',
+        test_init_sources( $work, 0 ) );
+    check( 'skip shared writable preferences', test_init_sources( $work, 1 ) );
     check( 'vi: UTF-8 inserts only in insert mode and :wq saves',
         test_vi_append_and_wq($work) );
     check( 'vi: dd deletes a line', test_vi_delete_line($work) );

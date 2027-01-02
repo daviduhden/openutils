@@ -6339,9 +6339,9 @@ static char *init_name[3] = {"/usr/share/misc/init.ee", nullptr, ".init.ee"};
  * current directory is the home directory, the last two are the same
  * file and the second read is skipped by comparing (device, inode), not
  * path strings.  Unknown lines are ignored; recognized lines are matched
- * with unique_test()/compare(), which accept unique prefixes.  ECHO is
- * the only line that produces output.  Later files override earlier
- * ones because the settings are applied as each file is read.
+ * with unique_test()/compare(), which accept unique prefixes.  Only the
+ * system and home files may request output or select a print command.
+ * Apply the other preferences in file order.
  */
 static void
 ee_init(void)
@@ -6355,6 +6355,8 @@ ee_init(void)
 	size_t	    home_size = 0;
 	ssize_t	    linelen;
 	int	    counter;
+	struct stat home_buf = {0};
+	int	    have_home = FALSE;
 
 	/*
 	 |	Without $HOME there is no per-user init file.  Do not fall
@@ -6364,7 +6366,8 @@ ee_init(void)
 	home_dir = getenv("HOME");
 	init_name[1] = nullptr;
 	if ((home_dir != nullptr) && (*home_dir != '\0')) {
-		home_size = strlen(home_dir) + sizeof("/.init.ee");
+		if (ckd_add(&home_size, strlen(home_dir), sizeof("/.init.ee")))
+			errx(1, "home directory path too long");
 		home = xmalloc(home_size);
 		strlcpy(home, home_dir, home_size);
 		strlcat(home, "/.init.ee", home_size);
@@ -6372,31 +6375,30 @@ ee_init(void)
 	}
 
 	for (counter = 0; counter < 3; counter++) {
-		/*
-		 |	If the current directory is $HOME, .init.ee and
-		 |	$HOME/.init.ee are the same file; read it only once.
-		 */
-		if ((counter == 2) && (init_name[1] != nullptr)) {
-			struct stat home_buf, cwd_buf;
+		struct stat st;
+		int	    local = counter == 2;
+		int	    flags = O_RDONLY | O_NONBLOCK | O_CLOEXEC;
+		int	    fd;
 
-			if ((stat(init_name[1], &home_buf) == 0) &&
-			    (stat(init_name[2], &cwd_buf) == 0) &&
-			    (home_buf.st_dev == cwd_buf.st_dev) &&
-			    (home_buf.st_ino == cwd_buf.st_ino))
-				continue;
-		}
 		if (init_name[counter] == nullptr)
 			continue;
-		struct stat st;
-		int	    fd =
-		    open(init_name[counter], O_RDONLY | O_NONBLOCK | O_CLOEXEC);
-
+		if (local)
+			flags |= O_NOFOLLOW;
+		fd = open(init_name[counter], flags);
 		if (fd == -1)
 			continue;
 		if (fstat(fd, &st) == -1 || !S_ISREG(st.st_mode) ||
+		    (st.st_uid != 0 && (counter == 0 || st.st_uid != geteuid())) ||
+		    (st.st_mode & (S_IWGRP | S_IWOTH)) != 0 ||
+		    (local && have_home && st.st_dev == home_buf.st_dev &&
+			st.st_ino == home_buf.st_ino) ||
 		    (init_file = fdopen(fd, "r")) == nullptr) {
 			close(fd);
 			continue;
+		}
+		if (counter == 1) {
+			home_buf = st;
+			have_home = TRUE;
 		}
 		while ((linelen = getline(&line, &linecap, init_file)) != -1) {
 			if ((linelen > 0) && (line[linelen - 1] == '\n'))
@@ -6404,6 +6406,9 @@ ee_init(void)
 			p = line;
 
 			if (unique_test(p, init_strings) != 1)
+				continue;
+			if (local && (compare(p, Echo, FALSE) ||
+					compare(p, PRINTCOMMAND, FALSE)))
 				continue;
 
 			if (compare(p, CASE, FALSE))

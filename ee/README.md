@@ -67,10 +67,13 @@ backslash escapes interpreted; it is not a setting.  The settings menu
 can save the current configuration with **save editor configuration**,
 except in restricted mode.
 
-The current directory is a configuration source. Open files from a
-trusted working directory when local settings such as `printcommand`
-matter. Configuration sources must resolve to regular files. Configuration saves finish the new file before replacing the
-current one and retain the previous version as `.init.ee.old`.
+Only the system and home files can select `printcommand` or request `ECHO`
+output. The current directory can still select editing preferences, such
+as key bindings. Its file must not be a symbolic link. All initialization
+files must be regular files owned by root or the editor user, with no
+group or other write permission. The system file must be owned by root.
+Configuration saves finish the new file before replacing the current one
+and retain the previous version as `.init.ee.old`.
 
 Document saves stage a file in the destination directory and publish it
 after a successful write and close. Saving an existing file requires a

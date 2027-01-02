@@ -107,7 +107,11 @@ drivers default to absolute paths derived from their own location.
 - `ree` is selected by `argv[0]`; it may save the named file but refuses
   save-as, shell escapes, read/write commands and configuration saving.
 - Configuration is read from `/usr/share/misc/init.ee`, then
-  `$HOME/.init.ee`, then `./.init.ee`, with later files overriding.
+  `$HOME/.init.ee`, then `./.init.ee`. Check type, owner, mode and
+  duplicate identity on the opened descriptor. The directory file
+  cannot be a symlink and may override editing preferences only.
+  Keep `ECHO` and `PRINTCOMMAND`, including abbreviations, confined to
+  the system and home files.
 - `make -C ee test` runs the C spell tests, then `run.pl`, `signals.pl`,
   `modern.pl` and `features.pl`. The Perl suites need `IO::Pty`; a
   missing module is a hard failure.

@@ -30,9 +30,10 @@ package Session;
 
 # Spawn the requested program on a new pseudo-terminal.  The parent keeps the
 # master side and the child gets the slave as its controlling terminal and
-# standard streams, so ncurses sees a real TTY.
+# standard streams, so ncurses sees a real TTY. An optional working
+# directory applies only to the editor child.
 sub new {
-    my ( $class, $argv, $env ) = @_;
+    my ( $class, $argv, $env, $cwd ) = @_;
     my $pty = IO::Pty->new or Carp::croak "cannot allocate a pty: $!";
     my $pid = fork;
     Carp::croak "cannot fork: $!" unless defined $pid;
@@ -44,6 +45,9 @@ sub new {
         open STDOUT, '>&', $slave or POSIX::_exit(127);
         open STDERR, '>&', $slave or POSIX::_exit(127);
         local %ENV = ( %ENV, $env ? %$env : () );
+        if ( defined $cwd ) {
+            chdir $cwd or POSIX::_exit(127);
+        }
         local $ENV{TERM} = 'xterm' unless defined $ENV{TERM};
         $SIG{PIPE} = 'DEFAULT';
         exec { $argv->[0] } @$argv or POSIX::_exit(127);
