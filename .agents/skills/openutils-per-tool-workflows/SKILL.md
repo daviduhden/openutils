@@ -75,6 +75,8 @@ drivers default to absolute paths derived from their own location.
   within the descent boundary and retains directory links.
 - The visited `(dev, ino)` set is global to the walk. Follow decisions
   consult registered identities across branches and root operands.
+  Supply the same target identity to `collect` for descriptor validation.
+  Use the directory descriptor to look up entries and read link targets.
   Review registration in each walker before assuming they detect the
   same repeats.
 - `-x` applies to ordinary subdirectories and followed symlinks; a

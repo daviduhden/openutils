@@ -29,7 +29,7 @@
  * tree: recursive directory listing in text or JSON form.
  *
  * The walk is split into two layers.  collect() reads one directory with
- * readdir(3), attaches lstat(2)/stat(2) data (following a symlink to
+ * readdir(3), attaches fstatat(2) data (following a symlink to
  * classify its target), applies the -d, -P and -I filters, and sorts the
  * surviving entries.  dirwalk() and jsonwalk() consume their arrays.
  * jsonentries() borrows its input and owns any child vectors it collects.
@@ -162,9 +162,10 @@ static void report(void);
 static void dirwalk(const char *, const char *, int, const int *, dev_t,
     struct ent *, size_t, int);
 static void jsonwalk(const char *, const char *, int, dev_t, int,
-    const struct stat *, ino_t, struct ent *, size_t, int);
+    const struct stat *, const struct stat *, struct ent *, size_t, int);
 static void jsonentries(const char *, int, dev_t, int, struct ent *, size_t);
-[[nodiscard]] static int collect(const char *, struct ent **, size_t *);
+[[nodiscard]] static int collect(
+    const char *, const struct stat *, int, struct ent **, size_t *);
 static void		 freeents(struct ent *, size_t);
 static void entryline(const struct ent *, const char *, int, const int *, int);
 static const char *fillinfo(const struct stat *);
@@ -850,14 +851,47 @@ entcmp(const void *va, const void *vb)
 }
 
 /*
+ * The parent scan has ended by the time we descend. Check the opened
+ * object against the identity used for the descent and loop decisions
+ * before reading it. Only explicit link operands and accepted -l links
+ * may resolve a final symlink.
+ */
+static DIR *
+open_directory(const char *path, const struct stat *expected, int follow)
+{
+	struct stat st;
+	DIR	   *dirp;
+	int	    fd, saved_errno, flags = O_RDONLY | O_DIRECTORY | O_CLOEXEC;
+
+	if (!follow)
+		flags |= O_NOFOLLOW;
+	fd = open(path, flags);
+	if (fd == -1)
+		return (nullptr);
+	if (fstat(fd, &st) == -1)
+		goto fail;
+	if (!S_ISDIR(st.st_mode) || st.st_dev != expected->st_dev ||
+	    st.st_ino != expected->st_ino) {
+		errno = ESTALE;
+		goto fail;
+	}
+	dirp = fdopendir(fd);
+	if (dirp != nullptr)
+		return (dirp);
+fail:
+	saved_errno = errno;
+	close(fd);
+	errno = saved_errno;
+	return (nullptr);
+}
+
+/*
  * Read and prepare one directory.
  *
  * "." and ".." are always skipped; other dot files only without -a.
- * Each entry gets its full path constructed for lstat(2); a symlink is
- * read with readlink(2) and stat(2) is used once to learn whether it
- * points at a directory (a failed stat marks it broken).  An entry that
- * vanished between readdir(3) and lstat(2)/readlink(2) is skipped
- * silently, which is preferable to aborting the whole listing.
+ * Resolve entry metadata and link targets relative to the open directory.
+ * Full paths here are for diagnostics. A failed target lookup marks
+ * a link broken. Entries that vanish after readdir(3) are skipped.
  *
  * Filtering is applied after all metadata is known: -d drops
  * non-directories, -P keeps only matching files (patterns are also
@@ -873,19 +907,24 @@ entcmp(const void *va, const void *vb)
  * returns -1 with null *out and zero *nout.
  */
 [[nodiscard]] static int
-collect(const char *path, struct ent **out, size_t *nout)
+collect(const char *path, const struct stat *expected, int follow,
+    struct ent **out, size_t *nout)
 {
 	DIR	      *dirp;
 	struct dirent *de;
 	struct ent    *ents = nullptr;
 	size_t	       n = 0, alloc = 0, scanned = 0;
-	int	       scan_failed = 0;
+	int	       fd, scan_failed = 0;
 
 	*out = nullptr;
 	*nout = 0;
 
-	if ((dirp = opendir(path)) == nullptr)
+	if ((dirp = open_directory(path, expected, follow)) == nullptr)
 		return (-1);
+	if ((fd = dirfd(dirp)) == -1) {
+		closedir(dirp);
+		return (-1);
+	}
 
 	for (;;) {
 		struct ent entry = {0}, *e = &entry;
@@ -916,7 +955,8 @@ collect(const char *path, struct ent **out, size_t *nout)
 
 		e->name = de->d_name;
 
-		if (lstat(join, &e->lst) == -1) {
+		if (fstatat(fd, de->d_name, &e->lst, AT_SYMLINK_NOFOLLOW) ==
+		    -1) {
 			if (errno != ENOENT) {
 				warn_path(join, nullptr);
 				scan_failed = 1;
@@ -930,7 +970,7 @@ collect(const char *path, struct ent **out, size_t *nout)
 			char	lbuf[PATH_MAX + 1];
 			ssize_t len;
 
-			len = readlink(join, lbuf, sizeof(lbuf));
+			len = readlinkat(fd, de->d_name, lbuf, sizeof(lbuf));
 			if (len == -1) {
 				if (errno != ENOENT) {
 					warn_path(join, nullptr);
@@ -940,7 +980,7 @@ collect(const char *path, struct ent **out, size_t *nout)
 				continue;
 			}
 			/*
-			 * readlink(2) truncates silently.  A full buffer
+			 * readlinkat(2) truncates silently. A full buffer
 			 * means the target may be incomplete, and following
 			 * or displaying a truncated path would be wrong.
 			 */
@@ -956,7 +996,7 @@ collect(const char *path, struct ent **out, size_t *nout)
 				err(1, "malloc");
 			memcpy(e->target, lbuf, (size_t)len);
 			e->target[(size_t)len] = '\0';
-			if (stat(join, &e->st) == -1) {
+			if (fstatat(fd, de->d_name, &e->st, 0) == -1) {
 				e->broken = 1;
 				e->st = e->lst;
 			} else {
@@ -1059,7 +1099,7 @@ joinpath(const char *path, const char *name)
 }
 
 /*
- * Turn a symlink target into a path usable by opendir(2)/lstat(2).  An
+ * Turn a symlink target into a path usable by open(2). An
  * absolute target is returned as a copy.  A relative target is joined
  * to the directory containing the link (path), with root handled as in
  * joinpath().  The result does not canonicalize ".."; the kernel
@@ -1191,7 +1231,8 @@ dirwalk(const char *path, const char *disp, int depth, const int *bars,
 			    (xflag && entry->lst.st_dev != xdev))
 				break;
 			child = joinpath(path, entry->name);
-			result = collect(child, &children, &count);
+			result = collect(child, &entry->lst, 0, &children,
+			    &count);
 			free(child);
 			if (result == -1) {
 				cached_match = -1;
@@ -1271,7 +1312,7 @@ dirwalk(const char *path, const char *disp, int depth, const int *bars,
 				ch = cached_children;
 				nch = cached_count;
 				opened = cached_match == 1;
-			} else if (collect(cp, &ch, &nch) == -1)
+			} else if (collect(cp, &e->st, follow, &ch, &nch) == -1)
 				opened = 0;
 
 			if (filelimit > 0 && opened &&
@@ -1436,7 +1477,8 @@ jsonentries(const char *path, int depth, dev_t xdev, int lvl, struct ent *ents,
 				struct ent *children;
 				size_t	    count;
 
-				if (collect(cp, &children, &count) == -1)
+				if (collect(cp, &e->st, 1, &children,
+					&count) == -1)
 					had_error = 1;
 				else {
 					if (filelimit == 0 ||
@@ -1493,7 +1535,8 @@ jsonentries(const char *path, int depth, dev_t xdev, int lvl, struct ent *ents,
 
 			cp = joinpath(path, e->name);
 			if (maxdepth == 0 || d < maxdepth) {
-				opened = collect(cp, &children, &count) == 0 ?
+				opened = collect(cp, &e->st, 0, &children,
+					     &count) == 0 ?
 				    1 :
 				    -1;
 				if (pruneflag && !dflag && opened == 1 &&
@@ -1507,7 +1550,7 @@ jsonentries(const char *path, int depth, dev_t xdev, int lvl, struct ent *ents,
 				jsep();
 			jindent(lvl);
 			jsonwalk(cp, e->name, d, xdev, lvl, &e->lst,
-			    e->st.st_ino, children, count, opened);
+			    &e->st, children, count, opened);
 			free(cp);
 			emitted = 1;
 			continue;
@@ -1530,7 +1573,7 @@ jsonentries(const char *path, int depth, dev_t xdev, int lvl, struct ent *ents,
  * Emit one JSON directory object at indentation level lvl.  The caller
  * has already positioned the indentation and supplied the metadata.
  * For a directory-link operand this is the link's own metadata, while
- * xdev and inode describe its target.
+ * target supplies the identity used to open and register the directory.
  *
  * opened is 0 when collection is deferred, 1 when the caller transfers
  * a result, and -1 after an open failure. The object omits "contents"
@@ -1539,7 +1582,8 @@ jsonentries(const char *path, int depth, dev_t xdev, int lvl, struct ent *ents,
  */
 static void
 jsonwalk(const char *path, const char *disp, int depth, dev_t xdev, int lvl,
-    const struct stat *st, ino_t inode, struct ent *ents, size_t n, int opened)
+    const struct stat *st, const struct stat *target, struct ent *ents,
+    size_t n, int opened)
 {
 	if (depth >= MAX_DEPTH)
 		errx(1, "directory tree too deep");
@@ -1561,7 +1605,10 @@ jsonwalk(const char *path, const char *disp, int depth, dev_t xdev, int lvl,
 	}
 
 	if (opened == 0)
-		opened = collect(path, &ents, &n) == 0 ? 1 : -1;
+		opened = collect(path, target, S_ISLNK(st->st_mode), &ents,
+			     &n) == 0 ?
+		    1 :
+		    -1;
 	if (opened == -1) {
 		fprintf(outfile, "}");
 		had_error = 1;
@@ -1569,7 +1616,7 @@ jsonwalk(const char *path, const char *disp, int depth, dev_t xdev, int lvl,
 		return;
 	}
 	if (filelimit == 0 || n <= (size_t)filelimit)
-		addseen(depth == 0 ? xdev : st->st_dev, inode);
+		addseen(target->st_dev, target->st_ino);
 	if (n == 0) {
 		fprintf(outfile, "}");
 		freeents(ents, n);
@@ -2063,7 +2110,7 @@ main(int argc, char *argv[])
 			if (!iflag)
 				jindent(1);
 			jsonwalk(roots[j], roots[j], 0, st.st_dev, 1, &root,
-			    st.st_ino, nullptr, 0, 0);
+			    &st, nullptr, 0, 0);
 		}
 		if (!noreport) {
 			if (iflag)
@@ -2097,6 +2144,7 @@ main(int argc, char *argv[])
 		struct stat st;
 		struct ent *ents;
 		size_t	    n;
+		int	    rootlink;
 
 		if (lstat(roots[i], &st) == -1) {
 			printname(roots[i]);
@@ -2104,7 +2152,8 @@ main(int argc, char *argv[])
 			had_error = 1;
 			continue;
 		}
-		if (S_ISLNK(st.st_mode)) {
+		rootlink = S_ISLNK(st.st_mode);
+		if (rootlink) {
 			/* a symlink root: follow it like -l */
 			if (stat(roots[i], &st) == -1 || !S_ISDIR(st.st_mode)) {
 				/* not a directory: display it alone */
@@ -2124,7 +2173,7 @@ main(int argc, char *argv[])
 		/* the root line */
 		printentry(roots[i], &st);
 
-		if (collect(roots[i], &ents, &n) == -1) {
+		if (collect(roots[i], &st, rootlink, &ents, &n) == -1) {
 			fprintf(outfile, "  [error opening dir]\n");
 			had_error = 1;
 			continue;

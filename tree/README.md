@@ -42,6 +42,10 @@ Not implemented: `-X` (XML), `-H` (HTML), `-R`, `-A`, `-S`, `-v`,
 [tree.1](tree.1) for the exact behaviour and the differences from the
 reference utility.
 
+Before reading a directory, `tree` verifies its device and inode against
+the initial lookup. It reports an open error if the identity changes.
+An explicit directory link operand is followed even without `-l`.
+
 ## Building and testing
 
 ```

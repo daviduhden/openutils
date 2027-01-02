@@ -264,6 +264,8 @@ A usage, option, pledge or output-file open error occurred.
 .It 2
 An error occurred while opening or reading the root or a nested
 directory, or while writing or closing the output.
+This includes a directory whose device or inode changed between
+the initial lookup and opening it for traversal.
 .El
 .Sh LOCALE
 The interface of

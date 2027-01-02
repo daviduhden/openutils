@@ -214,6 +214,18 @@ mkdir -p aliases alias-target
 touch alias-target/leaf
 ln -s ../alias-target aliases/first
 ln -s ../alias-target aliases/second
+assert_out "text opens a directory alias operand" "leaf" \
+	"$TREE" aliases/first
+assert_out "JSON opens a directory alias operand" '"name":"leaf"' \
+	"$TREE" -J aliases/first
+assert_not_out "text skips nested aliases without -l" "leaf" \
+	"$TREE" --prune aliases
+assert_not_out "JSON skips nested aliases without -l" '"name":"leaf"' \
+	"$TREE" -J --prune aliases
+assert_out "text follows an accepted alias with -x" "leaf" \
+	"$TREE" -lx aliases
+assert_out "JSON follows an accepted alias with -x" '"name":"leaf"' \
+	"$TREE" -Jlx aliases
 assert_out "JSON follows the first directory alias" \
 	'"name":"first","target":"../alias-target","contents":[' "$TREE" -Ji -l aliases
 assert_not_out "JSON does not expand an already visited directory alias" \

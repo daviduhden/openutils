@@ -91,6 +91,9 @@ strict build/source-policy check.
    Keep inline Perl programs single-quoted so the shell passes Perl
    variables literally. If ShellCheck flags SC2016, explain the quoting
    and suppress the diagnostic on that invocation only.
+   Exercise link operands and nested links separately in text and JSON.
+   Keep the target outside the listed parent so the checks distinguish
+   an accepted link from an ordinary descent.
 3. For truncate, add direct size/status assertions to
    `truncate/tests/run.sh`; use `compare` only for GNU-differential
    behavior. `assert_eq` returns nonzero on failure so a fallback can
